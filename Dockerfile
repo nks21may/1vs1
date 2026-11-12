@@ -31,6 +31,21 @@ RUN npm run build
 FROM node:22-alpine AS runtime
 WORKDIR /app
 
+# Los paquetes de Alpine, al dia: la base trae sus arreglos recien cuando se
+# republica el tag. Y sin gestores de paquetes: el servidor arranca con `node`, y
+# el npm de la imagen arrastra sus propias copias de dependencias, que atrasan y
+# que los escaneres marcan contra la imagen.
+RUN apk upgrade --no-cache
+RUN rm -rf \
+    /usr/local/lib/node_modules/npm \
+    /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm \
+    /usr/local/bin/npx \
+    /usr/local/bin/corepack \
+    /usr/local/bin/yarn \
+    /usr/local/bin/yarnpkg \
+    /opt/yarn-v*
+
 ENV NODE_ENV=production \
     PORT=8080 \
     HOST=0.0.0.0

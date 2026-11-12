@@ -89,3 +89,36 @@ describe('empaquetado en Docker', () => {
     }
   });
 });
+
+describe('la etapa de ejecucion', () => {
+  // Las instrucciones de la etapa final, con las lineas continuadas (\ al final) unidas.
+  const runtime = (dockerfile.split('AS runtime')[1] ?? '').replace(/\\\n\s*/g, ' ');
+  const user = runtime.search(/^USER node$/m);
+
+  it('sube los paquetes de Alpine antes de dejar de ser root', () => {
+    // La base trae los arreglos de Alpine recien cuando se republica el tag: el
+    // 2026-11-12, node:22-alpine traia zlib 1.3.2, con un CVE critico.
+    const upgrade = runtime.search(/^RUN apk upgrade --no-cache$/m);
+    expect(upgrade).toBeGreaterThan(-1);
+    expect(upgrade).toBeLessThan(user);
+  });
+
+  it('no lleva npm, corepack ni yarn, y el servidor arranca sin ellos', () => {
+    // Los gestores de paquetes de la base traen sus propias copias de
+    // dependencias, que atrasan y que los escaneres marcan contra la imagen.
+    const removal = /^RUN rm -rf (.+)$/m.exec(runtime);
+    expect(removal?.index ?? -1).toBeGreaterThan(-1);
+    expect(removal?.index ?? -1).toBeLessThan(user);
+    expect(removal?.[1]?.trim().split(/\s+/)).toEqual([
+      '/usr/local/lib/node_modules/npm',
+      '/usr/local/lib/node_modules/corepack',
+      '/usr/local/bin/npm',
+      '/usr/local/bin/npx',
+      '/usr/local/bin/corepack',
+      '/usr/local/bin/yarn',
+      '/usr/local/bin/yarnpkg',
+      '/opt/yarn-v*',
+    ]);
+    expect(runtime).not.toMatch(/^(CMD|HEALTHCHECK) .*\b(npm|npx|yarn|corepack)\b/m);
+  });
+});
